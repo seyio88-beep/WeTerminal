@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#0d1117" />
+  <title>WeTerminal — Universal Terminal</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --fg: #c9d1d9;
+      --accent: #58a6ff;
+      --green: #3fb950;
+      --red: #f85149;
+      --yellow: #d29922;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--fg);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 14px;
+      line-height: 1.5;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      padding: env(safe-area-inset-top, 12px) 14px env(safe-area-inset-bottom, 12px);
+    }
+    #header {
+      border-bottom: 1px solid #30363d;
+      padding-bottom: 8px;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: #8b949e;
+      font-size: 12px;
+    }
+    .dots span {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-right: 5px;
+    }
+    #output {
+      flex: 1;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      padding-bottom: 10px;
+    }
+    .input-line {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border-top: 1px solid #21262d;
+      padding-top: 8px;
+    }
+    .prompt { color: var(--green); font-weight: bold; }
+    input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      color: var(--fg);
+      font-family: inherit;
+      font-size: 16px;
+      outline: none;
+    }
+    .info { color: var(--accent); }
+    .warn { color: var(--yellow); }
+    .err  { color: var(--red); }
+  </style>
+</head>
+<body>
+  <div id="header">
+    <div class="dots">
+      <span style="background:#ff5f56"></span>
+      <span style="background:#ffbd2e"></span>
+      <span style="background:#27c93f"></span>
+      <strong>our@WeTerminal</strong>
+    </div>
+    <span id="platform-badge">detecting...</span>
+  </div>
+
+  <div id="output"></div>
+
+  <div class="input-line">
+    <span class="prompt" id="prompt-label">~/WeTerminal $</span>
+    <input id="cmd" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="type 'help'..." autofocus />
+  </div>
+
+  <script>
+    const output = document.getElementById("output");
+    const input = document.getElementById("cmd");
+    const badge = document.getElementById("platform-badge");
+    const promptLabel = document.getElementById("prompt-label");
+
+    const fs = {
+      "README.md": "# WeTerminal\nA terminal for all platforms (macOS, Linux, iOS, Windows).",
+      "disclaimer.txt": "Dont blame us if we were included in a copyright strike!",
+      "notes.txt": "Built straight from an iPhone 15."
+    };
+    const history = [];
+    let histIdx = -1;
+
+    function detectPlatform() {
+      const ua = navigator.userAgent;
+      if (/iPhone|iPad|iPod/.test(ua)) return "iOS";
+      if (/Mac/.test(ua)) return "macOS";
+      if (/Linux/.test(ua)) return "Linux";
+      if (/Win/.test(ua)) return "Windows";
+      return "UniversalOS";
+    }
+    const osName = detectPlatform();
+    badge.textContent = osName;
+
+    function print(text, cls = "") {
+      const div = document.createElement("div");
+      if (cls) div.className = cls;
+      div.textContent = text;
+      output.appendChild(div);
+      output.scrollTop = output.scrollHeight;
+    }
+
+    const commands = {
+      help: () => [
+        "Available commands:",
+        "  help          Show this command list",
+        "  sysinfo       Display device, OS, and browser metrics",
+        "  ls            List virtual files",
+        "  cat <file>    Read a file (e.g., cat disclaimer.txt)",
+        "  touch <file>  Create a new file",
+        "  echo <text>   Print text to terminal",
+        "  calc <expr>   Evaluate math (e.g., calc 24 * 7)",
+        "  rbgmp         Run the RBG Motion Process boot sequence",
+        "  clear         Clear terminal screen"
+      ].join("\n"),
+
+      sysinfo: () => [
+        `OS Platform : ${osName}`,
+        `User Agent  : ${navigator.userAgent}`,
+        `Resolution  : ${window.innerWidth}x${window.innerHeight}`,
+        `Cores       : ${navigator.hardwareConcurrency || "N/A"}`,
+        `Language    : ${navigator.language}`,
+        `Online      : ${navigator.onLine}`
+      ].join("\n"),
+
+      ls: () => Object.keys(fs).join("   ") || "(empty)",
+
+      cat: (args) => {
+        const file = args[0];
+        if (!file) return "Usage: cat <filename>";
+        return fs[file] !== undefined ? fs[file] : `cat: ${file}: No such file`;
+      },
+
+      touch: (args) => {
+        const file = args[0];
+        if (!file) return "Usage: touch <filename>";
+        fs[file] = "";
+        return `Created ${file}`;
+      },
+
+      echo: (args) => args.join(" "),
+
+      calc: (args) => {
+        const expr = args.join(" ");
+        if (!/^[0-9+\-*/().\s]+$/.test(expr)) return "Error: invalid math expression";
+        try { return String(Function(`"use strict"; return (${expr})`)()); }
+        catch { return "Error: could not evaluate"; }
+      },
+
+      rbgmp: () => [
+        "[RED]   Calibrating CPU cores... OK",
+        "[BLUE]  Synchronizing memory... OK",
+        "[GREEN] Engaging RBGMP fusion... ACTIVE",
+        "Bootup sequence complete. That's all."
+      ].join("\n"),
+
+      clear: () => { output.innerHTML = ""; return null; }
+    };
+
+    print(`WeTerminal v1.0.0 (${osName}) — Our Universal Terminal`, "info");
+    print("Type 'help' to see available commands.\n", "warn");
+
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        const raw = input.value.trim();
+        input.value = "";
+        if (!raw) return;
+
+        history.push(raw);
+        histIdx = history.length;
+        print(`${promptLabel.textContent} ${raw}`, "info");
+
+        const [cmd, ...args] = raw.split(/\s+/);
+        if (commands[cmd]) {
+          const res = commands[cmd](args);
+          if (res !== null) print(res);
+        } else {
+          print(`WeTerminal: command not found: ${cmd} (type 'help')`, "err");
+        }
+      } else if (e.key === "ArrowUp") {
+        if (histIdx > 0) input.value = history[--histIdx];
+      } else if (e.key === "ArrowDown") {
+        input.value = histIdx < history.length - 1 ? history[++histIdx] : "";
+      }
+    });
+
+    document.body.addEventListener("click", () => input.focus());
+  </script>
+</body>
+</html>
